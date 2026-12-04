@@ -25,6 +25,7 @@ LAYER_DAY_CONG = "TP115_TD_Caodo_daycong_TR"
 LAYER_NAP      = "TP45_TD_Caodo_dinhGiengthu"
 LAYER_DUONGKINH= "TP118_TD_Khoangcachgiengthu"   # chua text duong kinh %%cNNN
 LAYER_CHIEUDAI = "TP113_TD_Dodoccong"            # cot do doc - chieu dai cong (so khong co %)
+TEN_GIENG = None   # "moc" cho chuong trinh tong hop (nhieu tuyen): ham X gieng -> ten gieng. None = HG01, HG02...
 # =========================================================
 
 DSTART=6; TS="'Thong so'"; DH="'DINH HINH CONG'!$B$4:$R$13"
@@ -32,17 +33,36 @@ DSTART=6; TS="'Thong so'"; DH="'DINH HINH CONG'!$B$4:$R$13"
 # 2 catlot cao,3 btlot cao,5 td cat lot,6 td bt lot,7 vua moi,8 cao VK lot,9 chu vi VK chen,
 # 11 BT 1 goi,13 B day phui,14 td cong,16 so cu goi,17 Dngoai
 
+NGUON = None   # (chương trình nhiều tuyến) danh sách nguồn dict(dxf=, off=, xtu=, xden=). None = đọc 1 file DXF như thường
+_CACHE = {}
+
+def _mo(dxf):
+    if dxf not in _CACHE: _CACHE[dxf] = ezdxf.readfile(dxf)
+    return _CACHE[dxf]
+
+def _texts(dxf, layer):
+    """Chữ (TEXT) của 1 layer: [(x, nội dung)]. Nhiều nguồn: lọc theo khoảng X (xtu, xden) và cộng 'off' vào X để các tuyến không lẫn nhau."""
+    r = []
+    for g in (NGUON or [dict(dxf=dxf)]):
+        for e in _mo(g["dxf"]).modelspace():
+            if e.dxftype() == "TEXT" and e.dxf.layer == layer:   # xét loại TEXT trước: đối tượng Civil 3D (DBALIGNMENT...) không có layer
+                x = e.dxf.insert.x
+                if g.get("xtu") is not None and x < g["xtu"]: continue
+                if g.get("xden") is not None and x > g["xden"]: continue
+                r.append((x + g.get("off", 0.0), e.dxf.text.strip()))
+    return r
+
 def main():
-    doc=ezdxf.readfile(DXF);msp=doc.modelspace()
-    have={l.dxf.name for l in doc.layers}
-    for L in (LAYER_TU_NHIEN,LAYER_DAY_CONG,LAYER_NAP,LAYER_DUONGKINH,LAYER_CHIEUDAI):
-        if L not in have:
-            print("!! Khong thay layer:",L);
-            print("   Layer co 'cong/gieng/caodo':")
-            for x in sorted(have):
-                if any(k in x.lower() for k in ("cong","ieng","caodo","day","doc")): print("    -",x)
-            sys.exit("=> Sua ten layer trong CAU HINH roi chay lai.")
-    def txt(l): return [(e.dxf.insert.x,e.dxf.text.strip()) for e in msp if e.dxf.layer==l and e.dxftype()=="TEXT"]
+    for g in (NGUON or [dict(dxf=DXF)]):
+        have={l.dxf.name for l in _mo(g["dxf"]).layers}
+        for L in (LAYER_TU_NHIEN,LAYER_DAY_CONG,LAYER_NAP,LAYER_DUONGKINH,LAYER_CHIEUDAI):
+            if L not in have:
+                print("!! Khong thay layer:",L);
+                print("   Layer co 'cong/gieng/caodo':")
+                for x in sorted(have):
+                    if any(k in x.lower() for k in ("cong","ieng","caodo","day","doc")): print("    -",x)
+                sys.exit("=> Sua ten layer trong CAU HINH roi chay lai.")
+    def txt(l): return _texts(DXF,l)
     def nums(l):
         r=[]
         for x,t in txt(l):
@@ -61,7 +81,7 @@ def main():
         if m:dia.append((x,int(m.group(1))))
     lens=sorted((x,float(t.replace(",","."))) for x,t in txt(LAYER_CHIEUDAI)
                 if not t.endswith("%") and re.match(r'^[\d\.,]+$',t))
-    G=[dict(x=x,ten="HG%02d"%(i+1),nap=h,tn=nr(x,md),day=nr(x,dc)) for i,(x,h) in enumerate(nap)]
+    G=[dict(x=x,ten=(TEN_GIENG(x) if TEN_GIENG else "HG%02d"%(i+1)),nap=h,tn=nr(x,md),day=nr(x,dc)) for i,(x,h) in enumerate(nap)]
     Gx=[g["x"] for g in G]
     def bracket(xm):
         for k in range(len(Gx)-1):
@@ -93,11 +113,16 @@ def main():
                 a=ws.cell(s,c);b=ws.cell(d,c)
                 b.font=copy.copy(a.font);b.fill=copy.copy(a.fill);b.border=copy.copy(a.border)
                 b.alignment=copy.copy(a.alignment);b.number_format=a.number_format
+        # openpyxl không tự dời ô gộp khi chèn/xóa hàng: nhớ các ô gộp từ dòng TỔNG trở xuống rồi dời theo
+        # (không dời thì ô gộp cũ đè lên dòng số liệu và làm MẤT số khi công trình nhiều giếng hơn mẫu)
+        gop=[m for m in list(ws.merged_cells.ranges) if m.min_row>=old] if extra else []
+        for m in gop: ws.merged_cells.ranges.remove(m)
         if extra>0:
             ws.insert_rows(old,extra)
             for rr in range(old,old+extra):cps(DSTART,rr)
         elif extra<0:
             ws.delete_rows(DSTART+N,-extra)
+        for m in gop: m.shift(0,extra); ws.merged_cells.ranges.add(m)
         return DSTART+N
     def norm(ws,ncol,r2):
         for r in range(DSTART,r2+1):

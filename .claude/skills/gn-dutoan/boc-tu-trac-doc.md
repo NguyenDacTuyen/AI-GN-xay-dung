@@ -121,3 +121,23 @@ CẤU HÌNH (sửa đầu chương trình): `MAU` (mặc định trỏ mẫu tro
 ## Đã chốt (15/11/2026)
 - **File mẫu chuẩn** cho hầm ga, cống, mối nối, giao thông: `template/du-toan/thoat-nuoc-giao-thong/mau-boc-khoi-luong-tong-hop.xlsx` (7 sheet). Cả 3 chương trình bóc đều trỏ mẫu này; không còn dùng `mau hamga.xlsx` ở `F:\demo\`. `DXF` và `OUT` vẫn là đường dẫn công trình cũ (Nhị Bình), phải sửa trong CẤU HÌNH khi làm công trình mới.
 - **Phần mềm xuất CSV giao thông:** anddesign (file CSV mẫu tên `...addesign.csv`).
+
+## Công trình nhiều tuyến: chương trình riêng `python/boc-tong-hop-nhieu-tuyen.py` (20/11/2026, thử với TX257 + TX257A)
+Chạy bằng `chay-boc-nhieu-tuyen.bat`. **Công trình 1 tuyến vẫn dùng `boc-tong-hop-thoat-nuoc-giao-thong.py` (`chay-boc-tong-hop.bat`)**, 1 DXF + 1 CSV, không đổi cách dùng.
+- **Khai báo:** `TUYEN = [dict(ten=, dxf=, csv=), ...]`, mỗi tuyến 1 dòng, thứ tự trong danh sách là thứ tự hiện trong bảng. `dxf` hoặc `csv` để `""` nếu tuyến không có thoát nước hoặc giao thông.
+- **1 file DXF chứa nhiều trắc dọc của nhiều tuyến** (như TX257): hai tuyến cùng trỏ 1 file DXF, mỗi tuyến thêm `xtu`, `xden` (khoảng X lấy phần bản vẽ của tuyến đó). Quên khai báo thì chương trình dừng, liệt kê các cụm trắc dọc và gợi ý giá trị `xtu`, `xden`.
+- **Kết quả:** tên giếng có kèm tuyến (`TX257-HG01`); sheet "Dao dap nen duong" mỗi tuyến 1 khối có dòng "Cộng tuyến ..." và dòng TỔNG chung; sheet **"Cong theo tuyen"** cộng riêng từng tuyến (thoát nước theo khối dòng của tuyến, giao thông lấy dòng "Cộng tuyến") và cột TỔNG CỘNG; sheet "Tong hop" là tổng toàn công trình.
+- **Cách chạy tách tuyến:** mỗi tuyến cộng thêm `i x 1e8` vào X khi đọc để các tuyến không lẫn nhau khi ghép giếng (nên mọi file DXF cùng hệ tọa độ hay khác nhau đều được). Layer của các DXF phải giống nhau.
+- **Dòng "!!" khi chạy:** đường kính ngoài D400/D600; hố ga `hh`; tên công tác trong CSV khác `CONGTAC_GIAOTHONG`; chiều dài cống so với chiều dài tuyến trong CSV (báo LỆCH nếu không khớp, thường do nhầm file DXF và CSV giữa các tuyến).
+- Anh chốt 20/11/2026 (TX257): hố ga `hh` vẫn tính như hầm ga mới (`BO_HG_HIEN_HUU = False`). Công trình khác có `hh` thì hỏi lại anh.
+- **Sheet Tong hop (sửa trong chương trình, không sửa file mẫu), áp dụng cho cả 2 chương trình:** (1) hai dòng Cống dọc D400, D600 trong mẫu tra theo cột tên hầm ga nên luôn ra 0, nay tra theo cột đường kính; (2) khối giao thông trong mẫu ghi cứng 9 công tác của Nhị Bình, nay ghi đúng công tác trong `CONGTAC_GIAOTHONG`. Sheet Tong hop chỉ có 2 dòng cống D400 và D600, đường kính khác thì chương trình có cảnh báo.
+- CSV anddesign mới lưu UTF-8; chương trình tự nhận UTF-8 hoặc bảng mã cũ (cp1258) và cảnh báo nếu tên công tác trong CSV khác `CONGTAC_GIAOTHONG`.
+- Hai chương trình con `boc-ham-ga-thoat-nuoc.py` và `boc-cong-moinoi-thoat-nuoc.py` có thêm "móc" `NGUON`, `TEN_GIENG`, `LOC_GIENG` cho chương trình nhiều tuyến; chạy riêng thì để mặc định `None`, hành vi như cũ.
+
+## Bài học khi chạy 8 tuyến cụm Tân Hiệp (04/12/2026)
+- **Cú pháp `TUYEN`:** mỗi tuyến kết thúc bằng `),`, cả danh sách đóng bằng `]`; đường dẫn chỉ 1 dấu `"` ở mỗi đầu.
+- **Cột CSV ghép theo TÊN công tác** (chương trình nhiều tuyến tự sắp lại nếu tuyến nào xếp khác thứ tự; thiếu tên thì dừng và báo). Chương trình 1 tuyến vẫn ghép theo vị trí.
+- **Nhiều hơn 30 giếng hoặc 27 đoạn cống:** đã sửa lỗi ô gộp dòng TỔNG không dời theo hàng chèn làm mất số liệu 1 dòng (sửa ở 2 chương trình con). File kết quả lớn tạo trước 04/12/2026 cần chạy lại.
+- **Tên giếng** ghép theo thứ tự trái sang phải trong từng tuyến.
+- **Cần soát mỗi lần:** 2 CSV giống hệt nhau (chương trình cảnh báo); giếng nằm ở chỗ giao 2 tuyến có thể bị tính 2 lần (so cùng cao độ nắp, tự nhiên, đáy); hố ga `hh`.
+- **Bố cục sheet "Dao dap cong", "Moi noi-goi cong", "Dao dap ho ga" (anh chốt 04/12/2026, chương trình nhiều tuyến):** mỗi tuyến có 1 dòng tiêu đề "TUYẾN ..." ở trên, tên hố ga không kèm tên tuyến (hàm `_tach_theo_tuyen`).

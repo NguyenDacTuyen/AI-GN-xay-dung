@@ -14,12 +14,13 @@ theo số công tác trong CSV, và kẻ viền ngoài cùng của mọi bảng 
 
 Cần: Python + ezdxf + openpyxl  (cài 1 lần: pip install ezdxf openpyxl)
 Chạy: sửa phần CẤU HÌNH rồi chạy, hoặc nhấp đúp chay-boc-tong-hop.bat.
+Chương trình này cho công trình 1 TUYẾN (1 file DXF + 1 file CSV). Nhiều tuyến: dùng boc-tong-hop-nhieu-tuyen.py (chay-boc-nhieu-tuyen.bat).
 
 LƯU Ý QUAN TRỌNG (để không lệch cột):
   Các cột trong chương trình phải KHỚP TIÊU ĐỀ từng tab của file mẫu. Nếu anh sửa lại bố cục
   cột trong mẫu thì phải chỉnh lại chương trình cho khớp, nếu không số sẽ ghi sai cột.
 """
-import importlib.util, openpyxl, os, csv, tempfile
+import importlib.util, openpyxl, os, csv, tempfile, re, sys, copy
 from openpyxl.utils import get_column_letter
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 from openpyxl.worksheet.properties import PageSetupProperties
@@ -29,15 +30,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
 
 # ================== CẤU HÌNH (anh sửa ở đây) ==================
+# Tên công trình, địa điểm: chương trình tự điền vào đầu các sheet. Gõ giữa 2 dấu ngoặc kép, vd "SỬA CHỮA ĐƯỜNG ...".
+# Để "" thì hiện "......" cho anh điền sau.
+TEN_CONG_TRINH = ""
+DIA_DIEM = ""
 MAU = os.path.join(PROJ, "template", "du-toan", "thoat-nuoc-giao-thong",
                    "mau-boc-khoi-luong-tong-hop.xlsx")       # file mẫu tổng hợp (không sửa file này)
-DXF = r"F:/Du an duong nhi binh/Acad_BD_TD_TN Nhi Binh 5.dxf"                # bản vẽ trắc dọc thoát nước
-CSV_GIAOTHONG = r"F:/Du an duong nhi binh/Bang khoi luong xuat tu phan mem addesign.csv"  # CSV giao thông; để "" nếu công trình KHÔNG có phần giao thông
-OUT = r"F:/Du an duong nhi binh/KL-tong-hop_NhiBinh.xlsx"
+DXF = r"F:\Hoc mon\TTHM\Tuyen TX257\TX257A1.dxf"                # bản vẽ trắc dọc thoát nước
+CSV_GIAOTHONG = r"F:\Hoc mon\TTHM\Tuyen TX257\Bang khoi luong hem TX257A.csv"  # CSV giao thông (1 file, 1 tuyến); để "" nếu công trình KHÔNG có phần giao thông
+OUT = r"F:\Hoc mon\TTHM\Tuyen TX257\KL-tong-hop_TX257A.xlsx"
 
 # Tên công tác giao thông chuẩn, theo đúng THỨ TỰ cột trong CSV anddesign:
-CONGTAC_GIAOTHONG = ["Đắp vỉa hè", "Đắp nền đường", "Đào nền", "Đào khuôn", "Vét bùn",
-                     "Đánh cấp", "Bù vênh đường cũ", "Đắp Taluy", "Đắp đất trồng cây"]
+CONGTAC_GIAOTHONG = ["BTXM M300", "Cấp phối đá dăm loại 1", "Cấp phối đá dăm loại 2",
+                     "Bù vênh đường cũ", "Đào cống", "Đắp VL"]
 # =============================================================
 
 
@@ -47,6 +52,8 @@ def _load(name, filename):
 
 
 def main():
+    try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # in tiếng Việt không lỗi trên mọi cửa sổ lệnh
+    except Exception: pass
     tmp = tempfile.mkdtemp(prefix="boctonghop_")
     s1 = os.path.join(tmp, "s1.xlsx"); s2 = os.path.join(tmp, "s2.xlsx")
 
@@ -77,8 +84,20 @@ def main():
         tc.number_format = "0.000"; tc.border = BOX; tc.font = DAM; tc.alignment = CEN
 
     # --- 4) Giao thông: dựng lại sheet "Dao dap nen duong" theo CSV (số cột động) ---
-    if CSV_GIAOTHONG and os.path.exists(CSV_GIAOTHONG):
-        _boc_giao_thong(wb, CSV_GIAOTHONG, med, thin, TN, DAM)
+    names = None
+    if CSV_GIAOTHONG:
+        if os.path.isfile(CSV_GIAOTHONG): names = _boc_giao_thong(wb, CSV_GIAOTHONG, med, thin, TN, DAM)
+        else: print("!! KHONG THAY file CSV giao thong:", CSV_GIAOTHONG, "(sheet giao thong con nguyen cua mau, chua co so lieu)")
+
+    # --- 4b) Sheet Tong hop: sửa dòng cống dọc + dựng lại khối giao thông theo đúng công tác của công trình ---
+    _sua_tong_hop(wb, names, BOX, TN)
+    # --- 4c) Tên công trình, địa điểm: ghi ở sheet cống; hầm ga, mối nối, giao thông lấy theo (sửa 1 chỗ là đổi hết) ---
+    wc = wb["Dao dap cong"]
+    wc["A2"].value = "CÔNG TRÌNH: " + (TEN_CONG_TRINH.strip() or "......")
+    wc["A3"].value = "ĐỊA ĐIỂM: " + (DIA_DIEM.strip() or "......")
+    for sn in ("Dao dap ho ga", "Moi noi-goi cong", "Dao dap nen duong"):
+        if sn == "Dao dap nen duong" and not names: continue      # không có CSV giao thông thì giữ nguyên sheet mẫu
+        wb[sn]["A2"].value = "='Dao dap cong'!A2"; wb[sn]["A3"].value = "='Dao dap cong'!A3"
 
     # --- 5) Viền ngoài cùng mọi bảng = nét đậm (medium), giữ nguyên viền trong ---
     for sn in ("Dao dap cong", "Moi noi-goi cong", "Dao dap ho ga", "Dao dap nen duong"):
@@ -88,11 +107,46 @@ def main():
     try:
         wb.save(OUT); print("XONG. File tong hop:", OUT)
     except PermissionError:
-        print("!! File ket qua dang mo trong Excel. Dong file roi chay lai.")
+        print("!! Khong ghi duoc file ket qua. Neu OUT la ten file: dong file trong Excel roi chay lai. OUT phai la DUONG DAN FILE .xlsx, khong phai thu muc.")
+
+
+def _chuan(s): return re.sub(r"\s+", "", s or "").lower()
+
+
+def _sua_tong_hop(wb, names, BOX, TN):
+    ws = wb["Tong hop"]
+    # (a) Cống dọc D400, D600: mẫu cũ tra theo cột B (tên giếng) nên luôn ra 0 -> tra theo cột H (đường kính)
+    for r in range(1, ws.max_row + 1):
+        a = str(ws.cell(r, 1).value or "")
+        for dk in (400, 600):
+            if a == "Cong doc D%d" % dk:
+                ws.cell(r, 3).value = f"=SUMIF('Dao dap cong'!H6:H1000,{dk},'Dao dap cong'!D6:D1000)"
+    # (b) Khối giao thông: ghi đúng tên công tác của công trình này (mẫu ghi cứng 9 công tác của Nhị Bình)
+    if not names: return
+    r0 = None
+    for r in range(1, ws.max_row + 1):
+        if str(ws.cell(r, 1).value or "").startswith("KHỐI LƯỢNG GIAO THÔNG"): r0 = r; break
+    if r0 is None: print("!! Khong thay khoi KHOI LUONG GIAO THONG trong sheet Tong hop"); return
+    first = r0 + 2                       # dòng đầu của bảng (sau dòng tiêu đề cột)
+    old = 0
+    while ws.cell(first + old, 1).value: old += 1
+    mau_dong = [copy.copy(ws.cell(first, c)._style) for c in (1, 2, 3, 4)]
+    for k in range(max(old, len(names))):
+        r = first + k
+        if k < len(names):
+            ws.cell(r, 1).value = names[k]; ws.cell(r, 2).value = "m3"
+            ws.cell(r, 3).value = ('=INDEX(\'Dao dap nen duong\'!$A:$AZ,MATCH("TỔNG",\'Dao dap nen duong\'!$A:$A,0),'
+                                   f'MATCH("{names[k]}",\'Dao dap nen duong\'!$5:$5,0)+1)')
+            for c in (1, 2, 3, 4): ws.cell(r, c)._style = copy.copy(mau_dong[c - 1])
+        else:   # dòng thừa của mẫu cũ: xóa chữ và viền
+            for c in range(1, 5):
+                ws.cell(r, c).value = None; ws.cell(r, c).border = Border()
 
 
 def _boc_giao_thong(wb, csvf, med, thin, TN, DAM):
-    raw = open(csvf, 'rb').read().decode('cp1258', errors='replace')
+    raw = open(csvf, 'rb').read()
+    try: raw = raw.decode('utf-8-sig')
+    except UnicodeDecodeError: raw = raw.decode('cp1258', errors='replace')
     rows = list(csv.reader(raw.splitlines(), delimiter=','))
     hdr0 = rows[0]; end = len(hdr0)
     for i, v in enumerate(hdr0):
@@ -100,6 +154,12 @@ def _boc_giao_thong(wb, csvf, med, thin, TN, DAM):
     nct = end - 3
     names = [CONGTAC_GIAOTHONG[i] if i < len(CONGTAC_GIAOTHONG)
              else (rows[1][3+i].strip() or "Công tác %d" % (i+1)) for i in range(nct)]
+    ten_csv = [rows[1][3+i].strip() if len(rows) > 1 and len(rows[1]) > 3+i else "" for i in range(nct)]
+    if len(CONGTAC_GIAOTHONG) != nct:
+        print("!! CONGTAC_GIAOTHONG co %d ten nhung CSV co %d cong tac." % (len(CONGTAC_GIAOTHONG), nct))
+    for i in range(nct):
+        if ten_csv[i] and _chuan(ten_csv[i]) != _chuan(names[i]):
+            print("!! Cot %d CSV ghi '%s' nhung CONGTAC_GIAOTHONG ghi '%s' - kiem tra thu tu." % (i+1, ten_csv[i], names[i]))
     cocs = []
     for jdx, r in enumerate(rows):
         if len(r) > 3+nct-1 and r[0].strip().isdigit():
@@ -178,6 +238,7 @@ def _boc_giao_thong(wb, csvf, med, thin, TN, DAM):
         cc = ws.cell(r, ncol); b = cc.border
         cc.border = Border(left=b.left, right=med, top=med if r == 5 else b.top, bottom=b.bottom)
     print("   Giao thong: so cong tac", nct, "| so coc", N)
+    return names
 
 
 def _vien_ngoai_dam(w, med):

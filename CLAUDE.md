@@ -58,7 +58,7 @@ AI_Cad_K1/
 │   └── tham-tra/      ← Bia tham tra.docx + Bao cao tham tra.docx (mẫu báo cáo thẩm tra)
 ├── lisp/              ← các file AutoLISP (.lsp)
 ├── python/            ← các file Python (.py), HUONG-DAN-boc-ham-ga.md, chay-du-toan.bat
-├── chay-boc-*.bat     ← 3 file chạy nhanh bộ bóc khối lượng thoát nước (hầm ga, cống + mối nối, tổng hợp)
+├── chay-boc-*.bat     ← 4 file chạy nhanh bộ bóc khối lượng thoát nước (hầm ga, cống + mối nối, tổng hợp 1 tuyến, tổng hợp nhiều tuyến)
 ├── ban-ve/            ← bản vẽ đầu vào (DWG/DXF), chỉ đọc, không sửa
 ├── ket-qua/           ← file Excel, Word xuất ra
 ├── tham-tra/          ← mỗi dự án thẩm tra 1 thư mục con: dau-vao/ (hồ sơ nhận, chỉ đọc) và ket-qua/
