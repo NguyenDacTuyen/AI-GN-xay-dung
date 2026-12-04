@@ -24,6 +24,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 from openpyxl.worksheet.properties import PageSetupProperties
 from openpyxl.worksheet.page import PageMargins
+from openpyxl.worksheet.pagebreak import Break
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
@@ -220,6 +221,27 @@ def _khoi_hang(ws, ten_tuyen, c_ten, r1, r2):
     return kq
 
 
+def _bo_cuc(nt):
+    """Khổ in sheet 'Cong theo tuyen' theo số tuyến (anh Tuyên chốt 04/12/2026):
+      1-4 tuyến : 1 trang A4 DỌC
+      5-10 tuyến: 1 trang A4 NGANG
+      từ 11     : 2 trang A4 NGANG, mỗi trang một nửa số tuyến (trang 2 lặp lại cột Hạng mục, ĐVT; TỔNG CỘNG ở trang 2)
+    Bề rộng cột tính bằng pixel. Trả về dict: hướng giấy, số trang, a, b, mỗi tuyến, tổng, chiều cao tối đa của bảng (point)."""
+    if nt <= 10:
+        doc = nt <= 4
+        rong = 660 if doc else 1170                  # bề ngang bảng (pixel)
+        a, b, tong = 210, 56, 89
+        moi = (rong - a - b - tong) // nt
+        if moi > 105:                                # ít tuyến: giãn đều tất cả các cột cho lấp đủ bề ngang
+            he_so = rong / (a + b + 105 * nt + tong)
+            a, b, moi, tong = int(a * he_so), int(b * he_so), int(105 * he_so), int(tong * he_so)
+        return dict(huong="portrait" if doc else "landscape", trang=1, a=a, b=b, moi=moi, tong=tong, cao=720 if doc else 605)
+    k1 = (nt + 1) // 2; k2 = nt - k1
+    a, b, tong, rong = 190, 50, 89, 1185             # bề ngang mỗi trang khi in tỷ lệ 80%
+    moi = max(32, min(130, (rong - a - b) // k1, (rong - a - b - tong) // k2))
+    return dict(huong="landscape", trang=2, a=a, b=b, moi=moi, tong=tong, cao=612)
+
+
 def _cong_theo_tuyen(wb, hang_tuyen, names):
     """Sheet 'Cong theo tuyen': mỗi hạng mục cộng riêng từng tuyến, cột cuối là tổng cộng toàn công trình."""
     ten_tuyen = [t["ten"] for t in TUYEN]
@@ -257,55 +279,98 @@ def _cong_theo_tuyen(wb, hang_tuyen, names):
     SHN = "Cong theo tuyen"
     if SHN in wb.sheetnames: wb.remove(wb[SHN])
     ws = wb.create_sheet(SHN, wb.sheetnames.index("Tong hop") + 1)
-    TN = Font(name="Times New Roman", size=11); DAM = Font(name="Times New Roman", size=11, bold=True)
-    T16 = Font(name="Times New Roman", size=16, bold=True); IT = Font(name="Times New Roman", size=10, italic=True)
-    xam = PatternFill("solid", fgColor="DDEBF7"); xanh = PatternFill("solid", fgColor="E2EFDA")
-    thin = Side(style="thin"); BOX = Border(thin, thin, thin, thin)
-    CEN = Alignment("center", "center", wrap_text=True); LEFT = Alignment("left", "center", wrap_text=True)
-    nt = len(ten_tuyen); ctong = 3 + nt
-    ws.cell(1, 1, "TỔNG HỢP KHỐI LƯỢNG THEO TỪNG TUYẾN").font = T16; ws.cell(1, 1).alignment = CEN
-    ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=ctong)
-    ws.cell(2, 1, "Cột cuối là tổng toàn công trình, bằng số trong sheet Tong hop. Thoát nước: cộng theo khối dòng của từng tuyến trong các sheet hầm ga, cống, mối nối.").font = IT
-    hdr = ["Hạng mục", "ĐVT"] + ten_tuyen + ["TỔNG CỘNG"]
-    r = 4
-    for c, h in enumerate(hdr, 1):
-        cell = ws.cell(r, c, h); cell.font = DAM; cell.alignment = CEN; cell.fill = xam; cell.border = BOX
-    r += 1
+    # ---- Trình bày theo định dạng anh Tuyên đã chỉnh; khổ in theo số tuyến (xem _bo_cuc) ----
+    def F(sz=11, dam=False): return Font(name="Times New Roman", size=sz, bold=dam)
+    thin = Side(style="thin"); med = Side(style="medium"); KE = Border(thin, thin, thin, thin)
+    xam = PatternFill("solid", fgColor="FFDDEBF7"); xanh = PatternFill("solid", fgColor="FFE2EFDA")
+    GIUA = Alignment("center", "center", wrap_text=True); TRAI = Alignment("left", "center", wrap_text=True)
+    SO = Alignment("center", "center", shrink_to_fit=True)          # số quá dài thì tự thu chữ, không hiện ###
+    nt = len(ten_tuyen); bc = _bo_cuc(nt)
+
+    # chia khối cột: 1 trang = 1 khối; 2 trang = 2 khối, mỗi khối tự có cột Hạng mục, ĐVT
+    nhom = [list(range(nt))] if bc["trang"] == 1 else [list(range((nt + 1) // 2)), list(range((nt + 1) // 2, nt))]
+    khoi = []; c = 1
+    for k, ds in enumerate(nhom):
+        co_tong = (k == len(nhom) - 1)
+        cot = {i: c + 2 + n for n, i in enumerate(ds)}               # chỉ số tuyến -> cột
+        cot_tong = c + 2 + len(ds) if co_tong else None
+        cuoi = cot_tong or (c + 1 + len(ds))
+        khoi.append(dict(dau=c, cuoi=cuoi, cot=cot, tong=cot_tong))
+        ws.column_dimensions[get_column_letter(c)].width = bc["a"] / 7
+        ws.column_dimensions[get_column_letter(c + 1)].width = bc["b"] / 7
+        for x in cot.values(): ws.column_dimensions[get_column_letter(x)].width = bc["moi"] / 7
+        if cot_tong: ws.column_dimensions[get_column_letter(cot_tong)].width = bc["tong"] / 7
+        c = cuoi + 1
+    rong_khoi = min(sum((ws.column_dimensions[get_column_letter(x)].width * 7) for x in range(k["dau"], k["cuoi"] + 1)) for k in khoi) * 0.75
+
+    def cao_chu(chuoi, thap_nhat):                                    # tiêu đề dài / bảng hẹp thì nới cao dòng
+        return max(thap_nhat, 17.5 * (int(len(chuoi) / (rong_khoi / 8.0)) + 1))
+    cao_dau = {1: 35 if rong_khoi >= 520 else 55, 2: cao_chu("CÔNG TRÌNH: " + TEN_CONG_TRINH.strip(), 35),
+               3: cao_chu("ĐỊA ĐIỂM: " + DIA_DIEM.strip(), 25), 4: 15.75}
+    so_dong_ten = max(len(x) for x in ten_tuyen) * 6 // max(1, int(bc["moi"] * 0.75) - 4) + 1
+    cao_dau[5] = 30 if so_dong_ten <= 2 else 14.5 * so_dong_ten + 2
+    for r, v in cao_dau.items(): ws.row_dimensions[r].height = v
+
+    # danh sách dòng của bảng
+    dong = [("nhom", "THOÁT NƯỚC (ĐÀO ĐẮP CỐNG + HỐ GA)")]
     for ten, dvt, fn, nf in muc:
-        ws.cell(r, 1, ten); ws.cell(r, 2, dvt)
-        for k, tt in enumerate(ten_tuyen):
-            ws.cell(r, 3 + k).value = fn(kh.get(tt), kc.get(tt)); ws.cell(r, 3 + k).number_format = nf
-        L1, L2 = get_column_letter(3), get_column_letter(2 + nt)
-        ws.cell(r, ctong).value = f"=SUM({L1}{r}:{L2}{r})"; ws.cell(r, ctong).number_format = nf
-        for c in range(1, ctong + 1):
-            cell = ws.cell(r, c); cell.border = BOX; cell.font = DAM if c == ctong else TN
-            cell.alignment = LEFT if c == 1 else CEN
-        r += 1
+        dong.append(("so", ten, dvt, [fn(kh.get(tt), kc.get(tt)) for tt in ten_tuyen]))
     if names and hang_tuyen:
-        r += 1
-        ws.cell(r, 1, "GIAO THÔNG (ĐÀO ĐẮP NỀN ĐƯỜNG)").font = DAM
-        for c in range(1, ctong + 1): ws.cell(r, c).fill = xanh; ws.cell(r, c).border = BOX
-        r += 1
+        dong.append(("nhom", "GIAO THÔNG (ĐÀO ĐẮP NỀN ĐƯỜNG)"))
         for i, nm in enumerate(names):
             kl = get_column_letter(5 + 2 * i)          # cột Khối lượng của công tác thứ i trong sheet giao thông
-            ws.cell(r, 1, nm); ws.cell(r, 2, "m3")
-            for k, tt in enumerate(ten_tuyen):
-                if tt in hang_tuyen: ws.cell(r, 3 + k).value = f"='Dao dap nen duong'!{kl}{hang_tuyen[tt]}"
-                else: ws.cell(r, 3 + k).value = 0
-                ws.cell(r, 3 + k).number_format = "#,##0.000"
-            L1, L2 = get_column_letter(3), get_column_letter(2 + nt)
-            ws.cell(r, ctong).value = f"=SUM({L1}{r}:{L2}{r})"; ws.cell(r, ctong).number_format = "#,##0.000"
-            for c in range(1, ctong + 1):
-                cell = ws.cell(r, c); cell.border = BOX; cell.font = DAM if c == ctong else TN
-                cell.alignment = LEFT if c == 1 else CEN
-            r += 1
-    ws.column_dimensions["A"].width = 34; ws.column_dimensions["B"].width = 8
-    for k in range(nt + 1): ws.column_dimensions[get_column_letter(3 + k)].width = 15
-    ws.row_dimensions[4].height = 30
-    ws.page_setup.orientation = "landscape"; ws.page_setup.paperSize = 9
-    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
-    ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 0
-    ws.print_title_rows = "4:4"
+            dong.append(("so", nm, "m3", [f"='Dao dap nen duong'!{kl}{hang_tuyen[tt]}" if tt in hang_tuyen else 0 for tt in ten_tuyen]))
+    # chiều cao dòng số liệu: vừa đủ để cả bảng nằm trong 1 trang theo chiều dọc (16 đến 25)
+    cao_dong = max(16, min(25, int((bc["cao"] - sum(cao_dau.values())) / len(dong) * 4) / 4))
+    cuoi_bang = 5 + len(dong)
+
+    for kx, k in enumerate(khoi):
+        a, z = k["dau"], k["cuoi"]
+        for r, v, font in ((1, "TỔNG HỢP KHỐI LƯỢNG THEO TỪNG TUYẾN", F(20 if rong_khoi >= 520 else 16, True)),
+                           (2, "='Dao dap cong'!A2", F(14, True)), (3, "='Dao dap cong'!A3", F(13, True))):
+            o = ws.cell(r, a, v); o.font = font; o.alignment = GIUA
+            ws.merge_cells(start_row=r, start_column=a, end_row=r, end_column=z)
+        tieu_cot = {a: "Hạng mục", a + 1: "ĐVT"}
+        tieu_cot.update({x: ten_tuyen[i] for i, x in k["cot"].items()})
+        if k["tong"]: tieu_cot[k["tong"]] = "TỔNG CỘNG"
+        for x, h in tieu_cot.items():
+            o = ws.cell(5, x, h); o.font = F(dam=True); o.alignment = GIUA; o.fill = xam; o.border = Border(thin, thin, med, thin)
+        for n, d in enumerate(dong):
+            r = 6 + n
+            ws.row_dimensions[r].height = cao_dong
+            if d[0] == "nhom":
+                ws.cell(r, a, d[1])
+                for x in range(a, z + 1):
+                    o = ws.cell(r, x); o.fill = xanh; o.border = KE; o.font = F(dam=True); o.alignment = Alignment("left", "center")
+                ws.merge_cells(start_row=r, start_column=a, end_row=r, end_column=z)
+                continue
+            _, ten, dvt, gia_tri = d
+            ws.cell(r, a, ten if kx == 0 else f"=A{r}"); ws.cell(r, a + 1, dvt if kx == 0 else f"=B{r}")
+            for i, x in k["cot"].items(): ws.cell(r, x).value = gia_tri[i]
+            if k["tong"]:
+                vung = ",".join(f"{get_column_letter(min(q['cot'].values()))}{r}:{get_column_letter(max(q['cot'].values()))}{r}" for q in khoi if q["cot"])
+                ws.cell(r, k["tong"]).value = f"=SUM({vung})"
+            for x in range(a, z + 1):
+                o = ws.cell(r, x); o.border = KE; o.font = F(dam=(x == k["tong"]))
+                o.alignment = TRAI if x == a else (GIUA if x == a + 1 else SO)
+                if x >= a + 2: o.number_format = "#,##0.000"
+        for rr in range(5, cuoi_bang + 1):                             # khung ngoài nét đậm
+            for x in range(a, z + 1):
+                o = ws.cell(rr, x); bd = o.border
+                o.border = Border(left=med if x == a else bd.left, right=med if x == z else bd.right,
+                                  top=med if rr == 5 else bd.top, bottom=med if rr == cuoi_bang else bd.bottom)
+    # ---- Trang in ----
+    ws.page_setup.paperSize = 9; ws.page_setup.orientation = bc["huong"]
+    ws.page_margins = PageMargins(left=0.75, right=0.2, top=0.5, bottom=0.65, header=0.5, footer=0.5)
+    ws.print_title_rows = "5:5"
+    ws.oddFooter.center.text = "Trang &P/&N"; ws.oddFooter.center.font = "Times New Roman,Regular"
+    if bc["trang"] == 1:
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)      # luôn gọn đúng 1 trang
+        ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 1
+    else:
+        ws.page_setup.scale = 80
+        ws.col_breaks.append(Break(id=khoi[0]["cuoi"]))
+    print("   Cong theo tuyen: %d tuyen -> %d trang A4 %s" % (nt, bc["trang"], "doc" if bc["huong"] == "portrait" else "ngang"))
 
 
 def _tach_theo_tuyen(wb):
