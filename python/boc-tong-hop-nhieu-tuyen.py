@@ -275,6 +275,7 @@ def _cong_theo_tuyen(wb, hang_tuyen, names):
         ("BT thành hầm ga M200", "m3", lambda h, c: "=" + S(HG, "P", *h) if h else "=0", "#,##0.000"),
         ("Cát đệm hầm ga", "m3", lambda h, c: "=" + S(HG, "U", *h) if h else "=0", "#,##0.000"),
         ("BT bản đáy hầm ga M200", "m3", lambda h, c: "=" + S(HG, "V", *h) if h else "=0", "#,##0.000"),
+        ("VK bản đáy hầm ga", "m2", lambda h, c: "=" + S(HG, "W", *h) if h else "=0", "#,##0.000"),
         ("Mối nối cống", "mối", lambda h, c: "=" + S(MN, "H", *c) if c else "=0", "#,##0"),
         *[("Gối cống Ø%d" % dk, "gối", lambda h, c, dk=dk: f"=SUMIF({MN}!B{c[0]}:B{c[1]},{dk},{MN}!I{c[0]}:I{c[1]})" if c else "=0", "#,##0") for dk in dks],
         ("Bê tông chèn gối cống", "m3", lambda h, c: "=" + S(MN, "L", *c) if c else "=0", "#,##0.000"),
@@ -287,7 +288,7 @@ def _cong_theo_tuyen(wb, hang_tuyen, names):
         ("VK bê tông lót cống", "m2", lambda h, c: "=" + S(MN, "O", *c) if c else "=0", "#,##0.000"),
         ("BT lót hầm ga M150", "m3", lambda h, c: "=" + S(HG, "R", *h) if h else "=0", "#,##0.000"),
         ("VK lót hầm ga", "m2", lambda h, c: "=" + S(HG, "Q", *h) if h else "=0", "#,##0.000"),
-        ("Cừ tràm gia cố (cây)", "cây", lambda h, c: "=" + S(HG, "W", *h) + "*'Thong so'!$B$16" if h else "=0", "#,##0"),
+        ("Cừ tràm gia cố (cây)", "cây", lambda h, c: "=" + S(HG, "X", *h) + "*'Thong so'!$B$16" if h else "=0", "#,##0"),
         ("Nắp hầm ga M300", "cái", lambda h, c: f"=COUNTA({HG}!B{h[0]}:B{h[1]})" if h else "=0", "#,##0"),
     ]
     SHN = "Cong theo tuyen"
@@ -328,7 +329,7 @@ def _cong_theo_tuyen(wb, hang_tuyen, names):
     # danh sách dòng của bảng
     # gom khối lượng theo phần (anh Tuyên chốt 05/12/2026): hố ga / cống / gối cống, mối nối
     NHOM = [("PHẦN HỐ GA", ["Giếng thu (hầm ga)", "Nắp hầm ga M300", "Đào hầm ga", "Đắp cát phui hố ga", "Cừ tràm gia cố (cây)",
-                            "Cát đệm hầm ga", "VK lót hầm ga", "BT lót hầm ga M150", "BT bản đáy hầm ga M200", "VK thành hầm ga",
+                            "Cát đệm hầm ga", "VK lót hầm ga", "BT lót hầm ga M150", "BT bản đáy hầm ga M200", "VK bản đáy hầm ga", "VK thành hầm ga",
                             "BT thành hầm ga M200", "Thép thân hầm ga Φ≤10", "Thép thang hầm ga Φ>10"]),
             ("PHẦN CỐNG", ["Cống dọc D400", "Cống dọc D600"] + ["Ống cống Ø%d - đoạn L=%dm" % (dk, L) for dk in dks for L, _ in DOAN_ONG]
                           + ["Đào móng hào cống", "Cát đệm 5cm dưới cống", "VK bê tông lót cống", "BT lót M150 dưới cống", "Đắp trả hào cống"]),
@@ -420,7 +421,7 @@ def _tach_theo_tuyen(wb):
     wc = wb["Dao dap cong"]
     tc = next(r for r in range(wc.max_row, 1, -1) if wc.cell(r, 1).value == "TỔNG")
     khoi_cong = _khoi_hang(wc, ten_tuyen, 2, 6, tc - 1)    # sheet mối nối không có tên giếng: cùng thứ tự dòng với sheet cống
-    for sn, cot_ten, ncol in (("Dao dap cong", (2, 3), 20), ("Moi noi-goi cong", (), 17), ("Dao dap ho ga", (2,), 23)):
+    for sn, cot_ten, ncol in (("Dao dap cong", (2, 3), 20), ("Moi noi-goi cong", (), 17), ("Dao dap ho ga", (2,), 24)):
         ws = wb[sn]
         tong = next(r for r in range(ws.max_row, 1, -1) if ws.cell(r, 1).value == "TỔNG")
         khoi = khoi_cong if sn == "Moi noi-goi cong" else _khoi_hang(ws, ten_tuyen, 2, 6, tong - 1)

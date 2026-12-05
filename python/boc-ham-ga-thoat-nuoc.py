@@ -29,7 +29,7 @@ TEN_GIENG = None   # hàm: vị trí X của giếng -> tên hầm ga. None = đ
 LOC_GIENG = None   # hàm: vị trí X của giếng -> True nếu TÍNH hầm ga này. None = tính tất cả
 # ============================================================
 
-NCOL=23; HROW=5; DSTART=6; BASE_N=30; TS="'Thong so'"
+NCOL=24; HROW=5; DSTART=6; BASE_N=30; TS="'Thong so'"
 
 NGUON = None   # (chương trình nhiều tuyến) danh sách nguồn dict(dxf=, off=, xtu=, xden=). None = đọc 1 file DXF như thường
 _CACHE = {}
@@ -81,21 +81,22 @@ def doc_ban_ve(dxf):
                  nap=h,tn=nr(x,md),dayHG=nr(x,dg),daycong=nr(x,dc)) for x,h in nap]
 
 # Tiêu đề các cột từ S trở đi (cột Q, R giữ tiêu đề của file mẫu)
-TIEU_DE = {19: "V hố ga chiếm chỗ (m³)", 20: "Đắp cát phui hố ga (m³)", 21: "Cát đệm hố ga (m³)", 22: "BT bản đáy HG M200 (m³)", 23: "DT cừ tràm đáy HG (m²)"}
+TIEU_DE = {19: "V hố ga chiếm chỗ (m³)", 20: "Đắp cát phui hố ga (m³)", 21: "Cát đệm hố ga (m³)", 22: "BT bản đáy HG M200 (m³)", 23: "VK bản đáy HG (m²)", 24: "DT cừ tràm đáy HG (m²)"}
 
 def _cot_cuoi(ws,r):
-    """Cột Q..W của 1 dòng hầm ga."""
+    """Cột Q..X của 1 dòng hầm ga."""
     ct = {17: f"=4*I{r}*{TS}!$B$14",                                   # VK lót (m2)
           18: f"=I{r}^2*{TS}!$B$14",                                    # BT lót M150 (m3)
           19: f"=I{r}^2*({TS}!$B$13+{TS}!$B$14)+(H{r}+2*{TS}!$B$12)^2*MAX(0,MIN(D{r},E{r})-F{r}+{TS}!$B$18)",  # chiếm chỗ: cát đệm + BT lót + khối hố ga dưới mặt đất
           20: f"=L{r}-S{r}",                                            # đắp trả = đào - chiếm chỗ
           21: f"=I{r}^2*{TS}!$B$13",                                    # cát đệm hố ga: cạnh bằng bê tông lót (m3)
           22: f"=(H{r}+2*{TS}!$B$12)^2*{TS}!$B$18",                     # BT bản đáy: cạnh ngoài thân hố ga (m3)
-          23: f"=J{r}^2"}                                               # DT cừ tràm (m2)
+          23: f"=4*(H{r}+2*{TS}!$B$12)*{TS}!$B$18",                      # VK bản đáy: chu vi cạnh ngoài thân hố ga x chiều dày bản đáy (m2)
+          24: f"=J{r}^2"}                                               # DT cừ tràm (m2)
     for c,v in ct.items(): ws.cell(r,c).value=v
 
 def _dinh_dang_cot_moi(ws,tong):
-    """Kẻ khung, font, tiêu đề cho cột Q..W theo kiểu cột P; nới ô gộp tên bảng ra đến cột cuối."""
+    """Kẻ khung, font, tiêu đề cho cột Q..X theo kiểu cột P; nới ô gộp tên bảng ra đến cột cuối."""
     for r in range(HROW,tong+1):
         for c in range(17,NCOL+1):
             s=ws.cell(r,16); d=ws.cell(r,c); tieu=ws.cell(HROW,c).value
@@ -106,25 +107,26 @@ def _dinh_dang_cot_moi(ws,tong):
         r=m.min_row; ws.unmerge_cells(str(m)); ws.merge_cells(start_row=r,start_column=1,end_row=r,end_column=NCOL)
 
 def _sua_tong_hop_ham_ga(wb):
-    """Sheet Tong hop: thêm các dòng chiếm chỗ, đắp trả, cát đệm, bản đáy hố ga; trỏ dòng cừ tràm sang cột X."""
+    """Sheet Tong hop: thêm các dòng chiếm chỗ, đắp trả, cát đệm, bản đáy hố ga; thêm dòng VK bản đáy; trỏ dòng cừ tràm sang cột X."""
     if "Tong hop" not in wb.sheetnames: return
     ws=wb["Tong hop"]
     hang=next((r for r in range(1,ws.max_row+1) if ws.cell(r,1).value=="Dao ham ga"),None)
     if hang is None or ws.cell(hang+1,1).value=="V ham ga chiem cho": return
-    them=(("V ham ga chiem cho","S","Cát đệm + BT lót + khối hố ga dưới mặt đất"),
-          ("Dap cat phui ham ga","T","V đào - V chiếm chỗ"),
-          ("Cat dem ham ga","U","Cạnh BT lót × chiều dày cát đệm (B13)"),
-          ("BT ban day ham ga M200","V","Cạnh ngoài thân HG × chiều dày bản đáy (B18)"))
+    them=(("V ham ga chiem cho","m3","S","Cát đệm + BT lót + khối hố ga dưới mặt đất"),
+          ("Dap cat phui ham ga","m3","T","V đào - V chiếm chỗ"),
+          ("Cat dem ham ga","m3","U","Cạnh BT lót × chiều dày cát đệm (B13)"),
+          ("BT ban day ham ga M200","m3","V","Cạnh ngoài thân HG × chiều dày bản đáy (B18)"),
+          ("VK ban day ham ga","m2","W","Chu vi ngoài thân HG × chiều dày bản đáy (B18)"))
     ws.move_range(f"A{hang+1}:D{ws.max_row}",rows=len(them))    # công thức chỉ trỏ sang sheet khác nên giữ nguyên chữ công thức
-    for k,(ten,cot,ghi) in enumerate(them):
+    for k,(ten,dvt,cot,ghi) in enumerate(them):
         r=hang+1+k
         for c in range(1,5): ws.cell(r,c)._style=copy.copy(ws.cell(hang,c)._style)
-        ws.cell(r,1).value=ten; ws.cell(r,2).value="m3"; ws.cell(r,4).value=ghi
+        ws.cell(r,1).value=ten; ws.cell(r,2).value=dvt; ws.cell(r,4).value=ghi
         ws.cell(r,3).value=f"=INDEX('Dao dap ho ga'!{cot}:{cot},MATCH(\"TỔNG\",'Dao dap ho ga'!A:A,0))"
     for r in range(1,ws.max_row+1):
         if ws.cell(r,1).value=="Cu tram gia co":
-            ws.cell(r,3).value=f"=INDEX('Dao dap ho ga'!W:W,MATCH(\"TỔNG\",'Dao dap ho ga'!A:A,0))*{TS}!$B$16"
-            ws.cell(r,4).value="DT cừ tràm đáy HG (cột W) × mật độ cừ (B16)"
+            ws.cell(r,3).value=f"=INDEX('Dao dap ho ga'!X:X,MATCH(\"TỔNG\",'Dao dap ho ga'!A:A,0))*{TS}!$B$16"
+            ws.cell(r,4).value="DT cừ tràm đáy HG (cột X) × mật độ cừ (B16)"
 
 def _dt():
     import importlib.util

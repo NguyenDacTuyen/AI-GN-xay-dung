@@ -122,8 +122,8 @@ def nen_duong(ws):
     ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 0
 
 
-# bề rộng chuẩn (pixel) các cột sheet "Dao dap ho ga", theo thứ tự A..W
-RONG_HO_GA = [34, 52, 48, 48, 48, 48, 48, 48, 48, 48, 50, 60, 66, 66, 62, 62, 60, 62, 62, 62, 58, 60, 60]
+# bề rộng chuẩn (pixel) các cột sheet "Dao dap ho ga", theo thứ tự A..X
+RONG_HO_GA = [34, 52, 48, 48, 48, 48, 48, 48, 48, 48, 50, 60, 66, 66, 62, 62, 60, 62, 62, 62, 58, 60, 60, 60]
 
 
 def ho_ga(ws):
