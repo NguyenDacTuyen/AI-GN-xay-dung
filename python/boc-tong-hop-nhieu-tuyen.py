@@ -20,11 +20,11 @@ Chạy: sửa phần CẤU HÌNH rồi chạy, hoặc nhấp đúp chay-boc-nhie
 LƯU Ý: các cột trong chương trình phải KHỚP TIÊU ĐỀ từng tab của file mẫu. Sửa bố cục cột trong mẫu thì phải chỉnh lại chương trình.
 """
 import importlib.util, openpyxl, os, csv, tempfile, re, sys, copy
-from openpyxl.utils import get_column_letter
+from openpyxl.utils import get_column_letter, column_index_from_string
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 from openpyxl.worksheet.properties import PageSetupProperties
 from openpyxl.worksheet.page import PageMargins
-from openpyxl.worksheet.pagebreak import Break
+from openpyxl.worksheet.pagebreak import Break, Break as DongNgat
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
@@ -253,6 +253,11 @@ def _cong_theo_tuyen(wb, hang_tuyen, names):
     kc = _khoi_hang(wc, ten_tuyen, 2, 6, tong_row(wc) - 1)
     HG, CG, MN = "'Dao dap ho ga'", "'Dao dap cong'", "'Moi noi-goi cong'"
     def S(sh, col, a, b): return f"SUM({sh}!{col}{a}:{col}{b})"
+    dks = sorted({int(wm.cell(r, 2).value) for r in range(6, tong_row(wm)) if isinstance(wm.cell(r, 2).value, (int, float))})   # các đường kính cống có trong công trình
+    DOAN_ONG = ((4, "D"), (3, "E"), (2, "F"), (1, "G"))                 # (chiều dài đoạn ống, cột đếm trong sheet mối nối)
+    for L, cot in DOAN_ONG:                                              # sheet mối nối đổi cột thì dừng, không cộng nhầm
+        tieu = " ".join(str(wm.cell(r, column_index_from_string(cot)).value or "") for r in (4, 5))
+        if "%dm" % L not in tieu.replace(" ", ""): sys.exit("!! Sheet moi noi: cot %s khong phai doan L=%dm (tieu de: %r)" % (cot, L, tieu))
     # (tên hạng mục, ĐVT, hàm tạo công thức theo (khối hầm ga, khối cống), định dạng số)
     muc = [
         ("Giếng thu (hầm ga)", "cái", lambda h, c: f"=COUNTA({HG}!B{h[0]}:B{h[1]})" if h else "=0", "#,##0"),
@@ -263,17 +268,26 @@ def _cong_theo_tuyen(wb, hang_tuyen, names):
         ("BT lót M150 dưới cống", "m3", lambda h, c: "=" + S(MN, "P", *c) if c else "=0", "#,##0.000"),
         ("Đắp trả hào cống", "m3", lambda h, c: "=" + S(CG, "T", *c) if c else "=0", "#,##0.000"),
         ("Đào hầm ga", "m3", lambda h, c: "=" + S(HG, "L", *h) if h else "=0", "#,##0.000"),
+        ("Đắp cát phui hố ga", "m3", lambda h, c: "=" + S(HG, "T", *h) if h else "=0", "#,##0.000"),
         ("Thép thân hầm ga Φ≤10", "kg", lambda h, c: "=" + S(HG, "M", *h) if h else "=0", "#,##0.000"),
         ("Thép thang hầm ga Φ>10", "kg", lambda h, c: "=" + S(HG, "N", *h) if h else "=0", "#,##0.000"),
         ("VK thành hầm ga", "m2", lambda h, c: "=" + S(HG, "O", *h) if h else "=0", "#,##0.000"),
         ("BT thành hầm ga M200", "m3", lambda h, c: "=" + S(HG, "P", *h) if h else "=0", "#,##0.000"),
+        ("Cát đệm hầm ga", "m3", lambda h, c: "=" + S(HG, "U", *h) if h else "=0", "#,##0.000"),
+        ("BT bản đáy hầm ga M200", "m3", lambda h, c: "=" + S(HG, "V", *h) if h else "=0", "#,##0.000"),
         ("Mối nối cống", "mối", lambda h, c: "=" + S(MN, "H", *c) if c else "=0", "#,##0"),
-        ("Gối cống BTCT M200", "gối", lambda h, c: "=" + S(MN, "I", *c) if c else "=0", "#,##0"),
-        ("Tổng số ống cống", "ống", lambda h, c: "=" + S(MN, "I", *c) + "/2" if c else "=0", "#,##0"),
+        *[("Gối cống Ø%d" % dk, "gối", lambda h, c, dk=dk: f"=SUMIF({MN}!B{c[0]}:B{c[1]},{dk},{MN}!I{c[0]}:I{c[1]})" if c else "=0", "#,##0") for dk in dks],
+        ("Bê tông chèn gối cống", "m3", lambda h, c: "=" + S(MN, "L", *c) if c else "=0", "#,##0.000"),
+        ("Vữa mối nối cống", "m3", lambda h, c: "=" + S(MN, "J", *c) if c else "=0", "#,##0.000"),
+        ("Ván khuôn bê tông chèn mối nối cống", "m2", lambda h, c: "=" + S(MN, "K", *c) if c else "=0", "#,##0.000"),
+        # số ống cống theo đường kính và chiều dài đoạn: cột D, E, F, G của sheet mối nối là đoạn 4m, 3m, 2m, 1m
+        *[("Ống cống Ø%d - đoạn L=%dm" % (dk, L), "cái",
+           lambda h, c, dk=dk, cot=cot: f"=SUMIF({MN}!B{c[0]}:B{c[1]},{dk},{MN}!{cot}{c[0]}:{cot}{c[1]})" if c else "=0", "#,##0")
+          for dk in dks for L, cot in DOAN_ONG],
         ("VK bê tông lót cống", "m2", lambda h, c: "=" + S(MN, "O", *c) if c else "=0", "#,##0.000"),
         ("BT lót hầm ga M150", "m3", lambda h, c: "=" + S(HG, "R", *h) if h else "=0", "#,##0.000"),
         ("VK lót hầm ga", "m2", lambda h, c: "=" + S(HG, "Q", *h) if h else "=0", "#,##0.000"),
-        ("Cừ tràm gia cố (cây)", "cây", lambda h, c: "=" + S(HG, "S", *h) + "*'Thong so'!$B$16" if h else "=0", "#,##0"),
+        ("Cừ tràm gia cố (cây)", "cây", lambda h, c: "=" + S(HG, "W", *h) + "*'Thong so'!$B$16" if h else "=0", "#,##0"),
         ("Nắp hầm ga M300", "cái", lambda h, c: f"=COUNTA({HG}!B{h[0]}:B{h[1]})" if h else "=0", "#,##0"),
     ]
     SHN = "Cong theo tuyen"
@@ -312,9 +326,23 @@ def _cong_theo_tuyen(wb, hang_tuyen, names):
     for r, v in cao_dau.items(): ws.row_dimensions[r].height = v
 
     # danh sách dòng của bảng
-    dong = [("nhom", "THOÁT NƯỚC (ĐÀO ĐẮP CỐNG + HỐ GA)")]
-    for ten, dvt, fn, nf in muc:
-        dong.append(("so", ten, dvt, [fn(kh.get(tt), kc.get(tt)) for tt in ten_tuyen]))
+    # gom khối lượng theo phần (anh Tuyên chốt 05/12/2026): hố ga / cống / gối cống, mối nối
+    NHOM = [("PHẦN HỐ GA", ["Giếng thu (hầm ga)", "Nắp hầm ga M300", "Đào hầm ga", "Đắp cát phui hố ga", "Cừ tràm gia cố (cây)",
+                            "Cát đệm hầm ga", "VK lót hầm ga", "BT lót hầm ga M150", "BT bản đáy hầm ga M200", "VK thành hầm ga",
+                            "BT thành hầm ga M200", "Thép thân hầm ga Φ≤10", "Thép thang hầm ga Φ>10"]),
+            ("PHẦN CỐNG", ["Cống dọc D400", "Cống dọc D600"] + ["Ống cống Ø%d - đoạn L=%dm" % (dk, L) for dk in dks for L, _ in DOAN_ONG]
+                          + ["Đào móng hào cống", "Cát đệm 5cm dưới cống", "VK bê tông lót cống", "BT lót M150 dưới cống", "Đắp trả hào cống"]),
+            ("PHẦN GỐI CỐNG, MỐI NỐI", ["Gối cống Ø%d" % dk for dk in dks] + ["Bê tông chèn gối cống", "Mối nối cống",
+                           "Vữa mối nối cống", "Ván khuôn bê tông chèn mối nối cống"])]
+    theo_ten = {m[0]: m for m in muc}
+    thieu = set(theo_ten) ^ {t for _, ds in NHOM for t in ds}
+    if thieu: sys.exit("!! Cong theo tuyen: hang muc chua xep nhom: %s" % sorted(thieu))
+    dong = []
+    for tieu, ds in NHOM:
+        dong.append(("nhom", tieu))
+        for t in ds:
+            ten, dvt, fn, nf = theo_ten[t]
+            dong.append(("so", ten, dvt, [fn(kh.get(tt), kc.get(tt)) for tt in ten_tuyen]))
     if names and hang_tuyen:
         dong.append(("nhom", "GIAO THÔNG (ĐÀO ĐẮP NỀN ĐƯỜNG)"))
         for i, nm in enumerate(names):
@@ -359,6 +387,15 @@ def _cong_theo_tuyen(wb, hang_tuyen, names):
                 o = ws.cell(rr, x); bd = o.border
                 o.border = Border(left=med if x == a else bd.left, right=med if x == z else bd.right,
                                   top=med if rr == 5 else bd.top, bottom=med if rr == cuoi_bang else bd.bottom)
+    # ngắt trang trước nhóm nào không còn đủ chỗ, để một nhóm không bị cắt đôi
+    cap = ((595.3 if bc["huong"] == "landscape" else 841.9) - (0.5 + 0.65) * 72) / 0.945 / (1.0 if bc["trang"] == 1 else 0.8)
+    dau_nhom = [6 + n for n, d in enumerate(dong) if d[0] == "nhom"]
+    da_dung = sum(cao_dau.values())
+    for i, r in enumerate(dau_nhom):
+        cao_nhom = ((dau_nhom[i + 1] if i + 1 < len(dau_nhom) else cuoi_bang + 1) - r) * 24.95
+        if da_dung + cao_nhom > cap and r > 6:
+            ws.row_breaks.append(DongNgat(id=r - 1)); da_dung = cao_dau[5]
+        da_dung += cao_nhom
     # ---- Trang in ----
     ws.page_setup.paperSize = 9; ws.page_setup.orientation = bc["huong"]
     ws.page_margins = PageMargins(left=0.75, right=0.2, top=0.5, bottom=0.65, header=0.5, footer=0.5)
@@ -370,7 +407,7 @@ def _cong_theo_tuyen(wb, hang_tuyen, names):
     else:
         ws.page_setup.scale = 80
         ws.col_breaks.append(Break(id=khoi[0]["cuoi"]))
-    print("   Cong theo tuyen: %d tuyen -> %d trang A4 %s" % (nt, bc["trang"], "doc" if bc["huong"] == "portrait" else "ngang"))
+    print("   Cong theo tuyen: %d tuyen -> be ngang %d trang A4 %s, dong cao 25, dai thi sang trang" % (nt, bc["trang"], "doc" if bc["huong"] == "portrait" else "ngang"))
 
 
 def _tach_theo_tuyen(wb):
@@ -383,7 +420,7 @@ def _tach_theo_tuyen(wb):
     wc = wb["Dao dap cong"]
     tc = next(r for r in range(wc.max_row, 1, -1) if wc.cell(r, 1).value == "TỔNG")
     khoi_cong = _khoi_hang(wc, ten_tuyen, 2, 6, tc - 1)    # sheet mối nối không có tên giếng: cùng thứ tự dòng với sheet cống
-    for sn, cot_ten, ncol in (("Dao dap cong", (2, 3), 20), ("Moi noi-goi cong", (), 17), ("Dao dap ho ga", (2,), 19)):
+    for sn, cot_ten, ncol in (("Dao dap cong", (2, 3), 20), ("Moi noi-goi cong", (), 17), ("Dao dap ho ga", (2,), 23)):
         ws = wb[sn]
         tong = next(r for r in range(ws.max_row, 1, -1) if ws.cell(r, 1).value == "TỔNG")
         khoi = khoi_cong if sn == "Moi noi-goi cong" else _khoi_hang(ws, ten_tuyen, 2, 6, tong - 1)
@@ -459,17 +496,8 @@ def main():
         for rr in range(w.max_row, 1, -1):
             if w.cell(rr, 1).value == "TỔNG": return rr
 
-    # --- 3) Hầm ga: mẫu đã có sẵn cột Q=VK lót, R=BT lót M150, S=cừ tràm -> ghi ĐÚNG cột ---
-    wh = wb["Dao dap ho ga"]; tgh = find_tong(wh)
-    for r in range(6, tgh):
-        wh.cell(r, 17).value = f"=4*I{r}*'Thong so'!$B$14"   # Q: VK lót hầm ga (m2)
-        wh.cell(r, 18).value = f"=I{r}^2*'Thong so'!$B$14"   # R: BT lót hầm ga M150 (m3)
-        wh.cell(r, 19).value = f"=J{r}^2"                    # S: DT cừ tràm (m2)
-        for c in (17, 18, 19):
-            cc = wh.cell(r, c); cc.number_format = "0.000"; cc.border = BOX; cc.font = TN; cc.alignment = CEN
-    for c in (17, 18, 19):
-        L = get_column_letter(c); tc = wh.cell(tgh, c); tc.value = f"=SUM({L}6:{L}{tgh-1})"
-        tc.number_format = "0.000"; tc.border = BOX; tc.font = DAM; tc.alignment = CEN
+    # --- 3) Hầm ga: cột Q..V (VK lót, BT lót, chiều cao đổ BT, chiếm chỗ, đắp trả, cừ tràm) đã ghi trong boc-ham-ga-thoat-nuoc.py ---
+
     # tên hố ga đã bỏ tên tuyến (xem bước 4d) -> giữ bề rộng cột tên theo file mẫu để bảng không tràn sang trang bên
 
     # --- 4) Giao thông: dựng lại sheet "Dao dap nen duong" theo các CSV (mỗi tuyến 1 khối) ---
@@ -513,6 +541,11 @@ def main():
     # --- 5) Viền ngoài cùng mọi bảng = nét đậm (medium), giữ nguyên viền trong ---
     for sn in ("Dao dap cong", "Moi noi-goi cong", "Dao dap ho ga", "Dao dap nen duong"):
         if sn in wb.sheetnames: _vien_ngoai_dam(wb[sn], med)
+
+    # --- 6) Dàn trang: cột (và dòng) tự giãn cho bảng lấp đầy trang in, ít hay nhiều hạng mục đều cân (xem dan_trang.py) ---
+    dt = _load("dtr", "dan_trang.py")
+    dt.dan_trang(wb)
+    dt.ho_ga(wb["Dao dap ho ga"])
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     try:
@@ -650,7 +683,7 @@ def _boc_giao_thong(wb, ds_csv, med, thin, TN, DAM):
     ws.row_dimensions[1].height = 35.1; ws.row_dimensions[2].height = 24.95; ws.row_dimensions[3].height = 24.95
     ws.row_dimensions[4].height = 15.75; ws.row_dimensions[5].height = 35.1; ws.row_dimensions[6].height = 53.25
     for rr in range(7, tong + 1): ws.row_dimensions[rr].height = 24.95
-    ws.page_margins = PageMargins(left=0.492126, right=0.03937, top=0.511811, bottom=0.669291)
+    ws.page_margins = PageMargins(left=0.492126, right=0.2, top=0.5, bottom=0.65)
     ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
     ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 0
     # chot canh phai cho o tieu de gop cuoi cung (o gop hay bi bo sot)

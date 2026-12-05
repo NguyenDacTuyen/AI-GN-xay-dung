@@ -52,6 +52,20 @@ def _texts(dxf, layer):
                 r.append((x + g.get("off", 0.0), e.dxf.text.strip()))
     return r
 
+def _goi_theo_duong_kinh(wb,ws2,tong2):
+    """Sheet Tong hop: dưới dòng tổng gối cống thêm 1 dòng cho từng đường kính (Ø400, Ø600...)."""
+    if "Tong hop" not in wb.sheetnames: return
+    th=wb["Tong hop"]
+    dks=sorted({ws2.cell(r,2).value for r in range(6,tong2) if isinstance(ws2.cell(r,2).value,(int,float))})
+    hang=next((r for r in range(1,th.max_row+1) if th.cell(r,1).value=="Goi cong BTCT M200"),None)
+    if hang is None or not dks or str(th.cell(hang+1,1).value).startswith("Goi cong D"): return
+    th.move_range(f"A{hang+1}:D{th.max_row}",rows=len(dks))     # công thức chỉ trỏ sang sheet khác nên giữ nguyên chữ công thức
+    for k,dk in enumerate(dks):
+        r=hang+1+k
+        for c in range(1,5): th.cell(r,c)._style=copy.copy(th.cell(hang,c)._style)
+        th.cell(r,1).value="Goi cong D%d"%dk; th.cell(r,2).value="goi"; th.cell(r,4).value="Trong đó, theo đường kính cống"
+        th.cell(r,3).value=f"=SUMIF('Moi noi-goi cong'!B6:B2000,{int(dk)},'Moi noi-goi cong'!I6:I2000)"
+
 def main():
     for g in (NGUON or [dict(dxf=DXF)]):
         have={l.dxf.name for l in _mo(g["dxf"]).layers}
@@ -174,6 +188,7 @@ def main():
     for c in range(4,18):
         cl=get_column_letter(c);ws2.cell(tong2,c).value=f"=SUM({cl}{DSTART}:{cl}{tong2-1})"
     norm(ws2,17,tong2)
+    _goi_theo_duong_kinh(wb,ws2,tong2)
 
     os.makedirs(os.path.dirname(OUT),exist_ok=True)
     try:

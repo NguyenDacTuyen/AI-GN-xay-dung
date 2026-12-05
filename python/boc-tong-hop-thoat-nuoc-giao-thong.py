@@ -71,17 +71,7 @@ def main():
         for rr in range(w.max_row, 1, -1):
             if w.cell(rr, 1).value == "TỔNG": return rr
 
-    # --- 3) Hầm ga: mẫu đã có sẵn cột Q=VK lót, R=BT lót M150, S=cừ tràm -> ghi ĐÚNG cột ---
-    wh = wb["Dao dap ho ga"]; tgh = find_tong(wh)
-    for r in range(6, tgh):
-        wh.cell(r, 17).value = f"=4*I{r}*'Thong so'!$B$14"   # Q: VK lót hầm ga (m2)
-        wh.cell(r, 18).value = f"=I{r}^2*'Thong so'!$B$14"   # R: BT lót hầm ga M150 (m3)
-        wh.cell(r, 19).value = f"=J{r}^2"                    # S: DT cừ tràm (m2)
-        for c in (17, 18, 19):
-            cc = wh.cell(r, c); cc.number_format = "0.000"; cc.border = BOX; cc.font = TN; cc.alignment = CEN
-    for c in (17, 18, 19):
-        L = get_column_letter(c); tc = wh.cell(tgh, c); tc.value = f"=SUM({L}6:{L}{tgh-1})"
-        tc.number_format = "0.000"; tc.border = BOX; tc.font = DAM; tc.alignment = CEN
+    # --- 3) Hầm ga: cột Q..V (VK lót, BT lót, chiều cao đổ BT, chiếm chỗ, đắp trả, cừ tràm) đã ghi trong boc-ham-ga-thoat-nuoc.py ---
 
     # --- 4) Giao thông: dựng lại sheet "Dao dap nen duong" theo CSV (số cột động) ---
     names = None
@@ -102,6 +92,11 @@ def main():
     # --- 5) Viền ngoài cùng mọi bảng = nét đậm (medium), giữ nguyên viền trong ---
     for sn in ("Dao dap cong", "Moi noi-goi cong", "Dao dap ho ga", "Dao dap nen duong"):
         if sn in wb.sheetnames: _vien_ngoai_dam(wb[sn], med)
+
+    # --- 6) Dàn trang: cột (và dòng) tự giãn cho bảng lấp đầy trang in, ít hay nhiều hạng mục đều cân (xem dan_trang.py) ---
+    dt = _load("dtr", "dan_trang.py")
+    if names: dt.nen_duong(wb["Dao dap nen duong"])
+    dt.ho_ga(wb["Dao dap ho ga"])
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     try:
@@ -230,7 +225,7 @@ def _boc_giao_thong(wb, csvf, med, thin, TN, DAM):
     ws.row_dimensions[1].height = 35.1; ws.row_dimensions[2].height = 24.95; ws.row_dimensions[3].height = 24.95
     ws.row_dimensions[4].height = 15.75; ws.row_dimensions[5].height = 35.1; ws.row_dimensions[6].height = 53.25
     for r in range(7, tong+1): ws.row_dimensions[r].height = 24.95
-    ws.page_margins = PageMargins(left=0.492126, right=0.03937, top=0.511811, bottom=0.669291)
+    ws.page_margins = PageMargins(left=0.492126, right=0.2, top=0.5, bottom=0.65)
     ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
     ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 0
     # chot canh phai cho o tieu de gop cuoi cung (o gop hay bi bo sot)
